@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { jsonWithETag } from "@/lib/cache-tags";
+import { getInventoryItems } from "@/lib/inventory";
 
 import {
   getInventoryAnalytics,
@@ -158,38 +159,25 @@ export async function GET(
       );
     }
 
-    // Fetch analytics and active inventory concurrently
-    const [analytics, inventoryResult] =
+    // Fetch analytics and active inventory concurrently (cached)
+    const [analytics, inventoryItems] =
       await Promise.all([
         getInventoryAnalytics(period),
-
-        supabaseAdmin
-          .from("inventory_current_stock")
-          .select(
-            "id, name, unit, current_stock, minimum_stock"
-          )
-          .is("archived_at", null),
+        getInventoryItems(),
       ]);
 
-    // Check inventory query result
-    if (inventoryResult.error) {
-      console.error(
-        "Analytics inventory query error:",
-        inventoryResult.error
-      );
-
-      throw new Error(
-        "Gagal mengambil data stok inventory."
-      );
-    }
+    const activeInventory = inventoryItems.filter(
+      (item) => item.archived_at === null
+    );
 
     // Build low-stock alerts
     const lowStock = buildLowStock(
-      inventoryResult.data ?? []
+      activeInventory
     );
 
-    // Return analytics response
-    return NextResponse.json(
+    // Return analytics response with ETag
+    return jsonWithETag(
+      request,
       {
         success: true,
         data: {
@@ -214,9 +202,11 @@ export async function GET(
             analytics.wasteMonitoring,
         },
       },
+      "private, no-cache",
       {
-        status: 200,
-        headers: responseHeaders,
+        headers: {
+          "X-Content-Type-Options": "nosniff",
+        },
       }
     );
   } catch (error) {

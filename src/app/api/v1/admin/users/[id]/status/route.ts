@@ -2,6 +2,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiAdmin } from "@/lib/api-auth";
+import {
+  NO_STORE_HEADERS,
+  isValidUuid,
+  verifyJsonContentType,
+  verifyRequestOrigin,
+} from "@/lib/api-security";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type RouteContext = {
@@ -12,8 +18,12 @@ type RouteContext = {
 
 type TargetStatus = "active" | "suspended";
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function failedResponse(message: string, status: number) {
+  return NextResponse.json(
+    { status: "failed", message },
+    { status, headers: NO_STORE_HEADERS }
+  );
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -23,36 +33,31 @@ export async function PATCH(
   const auth = await verifyApiAdmin();
 
   if (!auth.authorized) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: auth.message,
-      },
-      { status: auth.status }
-    );
+    return failedResponse(auth.message, auth.status);
+  }
+
+  const originError = verifyRequestOrigin(request, failedResponse);
+  if (originError) {
+    return originError;
+  }
+
+  const contentTypeError = verifyJsonContentType(request, failedResponse);
+  if (contentTypeError) {
+    return contentTypeError;
   }
 
   const { id } = await context.params;
 
   // Validate user ID
-  if (!UUID_PATTERN.test(id)) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: "ID pengguna tidak valid.",
-      },
-      { status: 400 }
-    );
+  if (!isValidUuid(id)) {
+    return failedResponse("ID pengguna tidak valid.", 400);
   }
 
   // Prevent admin from modifying their own account
   if (id === auth.profile.id) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: "Tidak dapat mengubah status akun sendiri.",
-      },
-      { status: 403 }
+    return failedResponse(
+      "Tidak dapat mengubah status akun sendiri.",
+      403
     );
   }
 
@@ -119,6 +124,7 @@ export async function PATCH(
     );
   }
 
+  // Validate current account status
   if (
     target.status !== "pending" &&
     target.status !== "active" &&
@@ -138,6 +144,7 @@ export async function PATCH(
     return NextResponse.json({
       status: "success",
       message: "Status akun tidak berubah.",
+      notificationSent: null,
       data: target,
     });
   }
@@ -182,12 +189,58 @@ export async function PATCH(
     );
   }
 
+  // Send approval email only when transitioning from pending to active
+  let notificationSent: boolean | null = null;
+
+  if (
+    target.status === "pending" &&
+    nextStatus === "active"
+  ) {
+    try {
+      const { data: emailResult, error: emailError } =
+        await supabaseAdmin.functions.invoke(
+          "send-approval-email",
+          {
+            body: {
+              userId: id,
+            },
+          }
+        );
+
+      notificationSent =
+        !emailError && emailResult?.success === true;
+
+      if (!notificationSent) {
+        console.error(
+          "Approval email notification failed:",
+          emailError?.message ||
+            emailResult?.message ||
+            "Unknown email notification error."
+        );
+      }
+    } catch (error) {
+      // Account activation remains successful even if email delivery fails
+      notificationSent = false;
+
+      console.error(
+        "Approval email invocation error:",
+        error instanceof Error
+          ? error.message
+          : "Unknown invocation error."
+      );
+    }
+  }
+
+  // Return final response
   return NextResponse.json({
     status: "success",
     message:
       nextStatus === "active"
-        ? "Akun berhasil diaktifkan."
+        ? notificationSent === false
+          ? "Akun berhasil diaktifkan, tetapi email pemberitahuan gagal dikirim."
+          : "Akun berhasil diaktifkan."
         : "Akun berhasil ditangguhkan.",
+    notificationSent,
     data: updated,
   });
 }

@@ -1,10 +1,12 @@
 
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import { performance } from "node:perf_hooks";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-import type { InventoryItem } from "@/lib/inventory";
+import { getInventoryItems, type InventoryItem } from "@/lib/inventory";
 
 export type AnalyticsPeriod = 7 | 30;
 
@@ -315,17 +317,236 @@ async function resolveItemInformation(
   return getItemInformation(itemIds);
 }
 
-export async function getInventoryAnalytics(
-  period: AnalyticsPeriod = 7,
-  options: AnalyticsOptions = {}
+type ItemBucket = {
+  totals: Record<TransactionType, number>;
+  dates: Map<string, DailyActivity>;
+  transactionCount: number;
+};
+
+type RpcItemBucket = {
+  item_id: string;
+  transaction_count: number;
+  usage_tx_count: number;
+  waste_tx_count: number;
+  totals: Record<TransactionType, number>;
+  active_days: DailyActivity[] | null;
+};
+
+type RpcAnalyticsSummary = {
+  period: number;
+  timezone: string;
+  startDate: string;
+  endDate: string;
+  totals: Record<TransactionType, number>;
+  daily: DailyActivity[];
+  itemBuckets: RpcItemBucket[];
+};
+
+async function finalizeAnalyticsResult(
+  period: AnalyticsPeriod,
+  startDate: string,
+  today: string,
+  totals: Record<TransactionType, number>,
+  daily: DailyActivity[],
+  itemBuckets: Map<string, ItemBucket>,
+  usageMap: Map<string, ActivitySummary>,
+  wasteMap: Map<string, ActivitySummary>,
+  inventoryPromise?: Promise<InventoryItem[]>
 ) {
-  if (period !== 7 && period !== 30) {
-    throw new Error(
-      "Periode analytics tidak valid."
-    );
+  const relevantItemIds = [...itemBuckets.keys()];
+
+  const itemInfo = await resolveItemInformation(
+    relevantItemIds,
+    inventoryPromise
+  );
+
+  // Also allow active items without activity to be selected when inventory is available.
+  if (inventoryPromise) {
+    const inventory = await inventoryPromise.catch(() => []);
+    for (const item of inventory) {
+      if (!item.archived_at && !itemInfo.has(item.id)) {
+        itemInfo.set(item.id, {
+          name: item.name,
+          unit: item.unit,
+          category: item.category,
+        });
+      }
+    }
   }
 
+  const itemSeries: ItemActivitySeries[] = [...itemInfo.entries()]
+    .map(([itemId, info]) => {
+      const bucket = itemBuckets.get(itemId);
+      return {
+        item_id: itemId,
+        ...info,
+        totals: bucket?.totals ?? {
+          stock_in: 0,
+          stock_out: 0,
+          usage: 0,
+          waste: 0,
+        },
+        transactionCount: bucket?.transactionCount ?? 0,
+        daily: daily.map(
+          (day) =>
+            bucket?.dates.get(day.date) ?? {
+              date: day.date,
+              stock_in: 0,
+              stock_out: 0,
+              usage: 0,
+              waste: 0,
+            }
+        ),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "id") ||
+        a.item_id.localeCompare(b.item_id)
+    );
+
+  const topUsedMaterials = buildItemActivity(usageMap, itemInfo).filter(
+    (item) => item.category === "raw_material"
+  );
+
+  const wasteMonitoring = buildItemActivity(wasteMap, itemInfo);
+
+  return {
+    period,
+    timezone: "Asia/Jakarta",
+    startDate,
+    endDate: today,
+    totals,
+    daily,
+    topUsedMaterials,
+    wasteMonitoring,
+    itemSeries,
+  };
+}
+
+async function tryComputeAnalyticsFromRpc(
+  period: AnalyticsPeriod,
+  inventoryPromise: Promise<InventoryItem[]>
+) {
+  const { data, error } = await supabaseAdmin.rpc(
+    "get_inventory_analytics_summary",
+    { p_days: period }
+  );
+
+  if (error || !data || typeof data !== "object") {
+    return null;
+  }
+
+  const rpc = data as RpcAnalyticsSummary;
+  if (
+    !Array.isArray(rpc.daily) ||
+    !Array.isArray(rpc.itemBuckets) ||
+    !rpc.totals ||
+    typeof rpc.startDate !== "string" ||
+    typeof rpc.endDate !== "string"
+  ) {
+    return null;
+  }
+
+  const itemBuckets = new Map<string, ItemBucket>();
+  const usageMap = new Map<string, ActivitySummary>();
+  const wasteMap = new Map<string, ActivitySummary>();
+
+  for (const row of rpc.itemBuckets) {
+    if (!row || typeof row.item_id !== "string") continue;
+
+    const dates = new Map<string, DailyActivity>();
+    for (const day of row.active_days ?? []) {
+      dates.set(day.date, {
+        date: day.date,
+        stock_in: Number(day.stock_in ?? 0),
+        stock_out: Number(day.stock_out ?? 0),
+        usage: Number(day.usage ?? 0),
+        waste: Number(day.waste ?? 0),
+      });
+    }
+
+    const rowTotals: Record<TransactionType, number> = {
+      stock_in: Number(row.totals?.stock_in ?? 0),
+      stock_out: Number(row.totals?.stock_out ?? 0),
+      usage: Number(row.totals?.usage ?? 0),
+      waste: Number(row.totals?.waste ?? 0),
+    };
+
+    itemBuckets.set(row.item_id, {
+      totals: rowTotals,
+      dates,
+      transactionCount: Number(row.transaction_count ?? 0),
+    });
+
+    const usageTxCount = Number(row.usage_tx_count ?? 0);
+    if (usageTxCount > 0) {
+      usageMap.set(row.item_id, {
+        quantity: rowTotals.usage,
+        transactionCount: usageTxCount,
+      });
+    }
+
+    const wasteTxCount = Number(row.waste_tx_count ?? 0);
+    if (wasteTxCount > 0) {
+      wasteMap.set(row.item_id, {
+        quantity: rowTotals.waste,
+        transactionCount: wasteTxCount,
+      });
+    }
+  }
+
+  const daily: DailyActivity[] = rpc.daily.map((day) => ({
+    date: day.date,
+    stock_in: Number(day.stock_in ?? 0),
+    stock_out: Number(day.stock_out ?? 0),
+    usage: Number(day.usage ?? 0),
+    waste: Number(day.waste ?? 0),
+  }));
+
+  const totals: Record<TransactionType, number> = {
+    stock_in: Number(rpc.totals.stock_in ?? 0),
+    stock_out: Number(rpc.totals.stock_out ?? 0),
+    usage: Number(rpc.totals.usage ?? 0),
+    waste: Number(rpc.totals.waste ?? 0),
+  };
+
+  return finalizeAnalyticsResult(
+    period,
+    rpc.startDate,
+    rpc.endDate,
+    totals,
+    daily,
+    itemBuckets,
+    usageMap,
+    wasteMap,
+    inventoryPromise
+  );
+}
+
+async function computeInventoryAnalytics(
+  period: AnalyticsPeriod
+) {
+  const inventoryPromise = getInventoryItems();
+  const options: AnalyticsOptions = { inventoryPromise };
+
   const startedAt = performance.now();
+
+  const rpcResult = await tryComputeAnalyticsFromRpc(
+    period,
+    inventoryPromise
+  );
+  if (rpcResult) {
+    if (shouldMeasurePerformance) {
+      console.info(
+        `[Analytics RPC] ${period} days | ${Math.round(
+          performance.now() - startedAt
+        )}ms`
+      );
+    }
+    return rpcResult;
+  }
+
   const snapshotTime = new Date();
 
   const today = jakartaDateKey(snapshotTime);
@@ -544,51 +765,17 @@ export async function getInventoryAnalytics(
     throw error;
   }
 
-  const relevantItemIds = [...itemBuckets.keys()];
-
-  const itemInfo =
-    await resolveItemInformation(
-      relevantItemIds,
-      options.inventoryPromise
-    );
-
-  // Also allow active items without activity to be selected when inventory is available.
-  if (options.inventoryPromise) {
-    const inventory = await options.inventoryPromise.catch(() => []);
-    for (const item of inventory) {
-      if (!item.archived_at && !itemInfo.has(item.id)) {
-        itemInfo.set(item.id, { name: item.name, unit: item.unit, category: item.category });
-      }
-    }
-  }
-  const itemSeries: ItemActivitySeries[] = [...itemInfo.entries()]
-    .map(([itemId, info]) => {
-      const bucket = itemBuckets.get(itemId);
-      return {
-        item_id: itemId, ...info,
-        totals: bucket?.totals ?? { stock_in: 0, stock_out: 0, usage: 0, waste: 0 },
-        transactionCount: bucket?.transactionCount ?? 0,
-        daily: daily.map(day => bucket?.dates.get(day.date) ?? {
-          date: day.date, stock_in: 0, stock_out: 0, usage: 0, waste: 0,
-        }),
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "id") || a.item_id.localeCompare(b.item_id));
-
-  const topUsedMaterials =
-    buildItemActivity(
-      usageMap,
-      itemInfo
-    ).filter(
-      (item) =>
-        item.category === "raw_material"
-    );
-
-  const wasteMonitoring =
-    buildItemActivity(
-      wasteMap,
-      itemInfo
-    );
+  const result = await finalizeAnalyticsResult(
+    period,
+    startDate,
+    today,
+    totals,
+    daily,
+    itemBuckets,
+    usageMap,
+    wasteMap,
+    options.inventoryPromise
+  );
 
   if (shouldMeasurePerformance) {
     console.info(
@@ -600,15 +787,46 @@ export async function getInventoryAnalytics(
     );
   }
 
-  return {
-    period,
-    timezone: "Asia/Jakarta",
-    startDate,
-    endDate: today,
-    totals,
-    daily,
-    topUsedMaterials,
-    wasteMonitoring,
-    itemSeries,
-  };
+  return result;
+}
+
+const getCachedInventoryAnalytics7d = unstable_cache(
+  () => computeInventoryAnalytics(7),
+  ["inventory-analytics-7d"],
+  {
+    tags: [
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.inventoryTransactions,
+      CACHE_TAGS.inventoryItems,
+    ],
+    revalidate: 60,
+  }
+);
+
+const getCachedInventoryAnalytics30d = unstable_cache(
+  () => computeInventoryAnalytics(30),
+  ["inventory-analytics-30d"],
+  {
+    tags: [
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.inventoryTransactions,
+      CACHE_TAGS.inventoryItems,
+    ],
+    revalidate: 60,
+  }
+);
+
+export async function getInventoryAnalytics(
+  period: AnalyticsPeriod = 7,
+  options: AnalyticsOptions = {}
+) {
+  if (period !== 7 && period !== 30) {
+    throw new Error("Periode analytics tidak valid.");
+  }
+
+  await options.inventoryPromise?.catch(() => undefined);
+
+  return period === 30
+    ? getCachedInventoryAnalytics30d()
+    : getCachedInventoryAnalytics7d();
 }

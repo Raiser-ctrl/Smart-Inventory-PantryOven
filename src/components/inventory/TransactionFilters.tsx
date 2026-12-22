@@ -17,6 +17,10 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  PO_TX_PERIOD_COOKIE,
+  setClientCookie,
+} from "@/lib/preference-cookies";
 
 import {
   Select,
@@ -378,6 +382,7 @@ export default function TransactionFilters({
 
     setSearchValue("");
     searchValueRef.current = "";
+    setClientCookie(PO_TX_PERIOD_COOKIE, "this_month");
 
     navigate({
       search: "",
@@ -391,6 +396,10 @@ export default function TransactionFilters({
 
   function handlePeriodChange(value: string) {
     const nextPeriod = normalizePeriod(value);
+
+    if (nextPeriod !== "custom") {
+      setClientCookie(PO_TX_PERIOD_COOKIE, nextPeriod);
+    }
 
     updateFilters({
       period: nextPeriod,

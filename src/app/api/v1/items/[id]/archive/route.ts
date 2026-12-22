@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiAdmin } from "@/lib/api-auth";
+import { CACHE_TAGS, invalidateTags } from "@/lib/cache-tags";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -162,6 +163,13 @@ export async function POST(
         500
       );
     }
+
+    invalidateTags(
+      CACHE_TAGS.inventoryItems,
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.recipes,
+      CACHE_TAGS.productionOrders
+    );
 
     return NextResponse.json(
       {

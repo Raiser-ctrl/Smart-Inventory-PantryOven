@@ -2,19 +2,35 @@
 import { NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import {
+  NO_STORE_HEADERS,
+  verifyJsonContentType,
+  verifyRequestOrigin,
+} from "@/lib/api-security";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+
+function failedResponse(message: string, status: number) {
+  return NextResponse.json(
+    { status: "failed", message },
+    { status, headers: NO_STORE_HEADERS }
+  );
+}
 
 export async function PATCH(request: Request) {
   const auth = await verifyApiStaff();
 
   if (!auth.authorized) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: auth.message,
-      },
-      { status: auth.status }
-    );
+    return failedResponse(auth.message, auth.status);
+  }
+
+  const originError = verifyRequestOrigin(request, failedResponse);
+  if (originError) {
+    return originError;
+  }
+
+  const contentTypeError = verifyJsonContentType(request, failedResponse);
+  if (contentTypeError) {
+    return contentTypeError;
   }
 
   let body: unknown;

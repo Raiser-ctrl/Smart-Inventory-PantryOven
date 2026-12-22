@@ -1,4 +1,5 @@
 
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 import {
@@ -13,6 +14,10 @@ import {
 } from "lucide-react";
 
 import { requireApprovedUser } from "@/lib/auth";
+import {
+  PO_TX_PERIOD_COOKIE,
+  parseTxPeriodCookie,
+} from "@/lib/preference-cookies";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 import {
@@ -176,7 +181,14 @@ export default async function TransactionsPage({
   // Only approved users can access this page.
   await requireApprovedUser();
 
-  const params = await searchParams;
+  const [params, cookieStore] = await Promise.all([
+    searchParams,
+    cookies(),
+  ]);
+
+  const savedPeriod = parseTxPeriodCookie(
+    cookieStore.get(PO_TX_PERIOD_COOKIE)?.value
+  );
 
   // Normalize query parameters.
   const search = getFirstParam(params.search)
@@ -192,7 +204,7 @@ export default async function TransactionsPage({
   );
 
   const period = normalizePeriod(
-    getFirstParam(params.period)
+    getFirstParam(params.period) || savedPeriod || "this_month"
   );
 
   const customStartDate =
@@ -542,8 +554,7 @@ export default async function TransactionsPage({
         : "All Transactions";
 
   return (
-    <main className="min-w-0 px-4 py-5 pb-28 text-[#343B32] sm:px-6 md:px-8 md:pt-8 lg:pb-8">
-      <div className="mx-auto max-w-7xl space-y-4 sm:space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 text-[#343B32] sm:space-y-6">
         {/* Page header */}
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-2">
@@ -734,7 +745,6 @@ export default async function TransactionsPage({
             )}
           </CardContent>
         </Card>
-      </div>
-    </main>
+    </div>
   );
 }

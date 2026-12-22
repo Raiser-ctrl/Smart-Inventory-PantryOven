@@ -21,6 +21,7 @@ export const config = {
     "/dashboard/:path*",
     "/inventory/:path*",
     "/transactions/:path*",
+    "/recipes/:path*",
 
     "/admin/:path*",
     "/profile/:path*",

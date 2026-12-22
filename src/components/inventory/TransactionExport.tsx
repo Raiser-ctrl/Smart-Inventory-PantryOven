@@ -65,6 +65,7 @@ export default function TransactionExport({
 }: Props) {
   const [exporting, setExporting] =
     useState<ExportFormat | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const hasInvalidRange =
     !isValidDate(startDate) ||
@@ -114,20 +115,59 @@ export default function TransactionExport({
     return `/api/v1/transactions/export?${params.toString()}`;
   }
 
-  function handleExport(format: ExportFormat) {
+  async function handleExport(format: ExportFormat) {
     if (exportDisabled) return;
 
     setExporting(format);
+    setErrorMessage("");
 
-    // Native navigation lets the browser handle
-    // Content-Disposition: attachment.
-    window.location.assign(buildExportUrl(format));
+    try {
+      const response = await fetch(buildExportUrl(format), {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
 
-    // No reliable browser event indicates that a
-    // download has completed. Avoid claiming success.
+      if (!response.ok) {
+        const errorBody = (await response
+          .json()
+          .catch(() => null)) as { message?: string } | null;
+
+        throw new Error(
+          errorBody?.message || "Failed to export transactions."
+        );
+      }
+
+      const blob = await response.blob();
+      const disposition =
+        response.headers.get("content-disposition") ?? "";
+      const filenameMatch = disposition.match(
+        /filename="([^"]+)"/i
+      );
+      const fallbackName = `pantryoven-stock-report.${format}`;
+      const filename = filenameMatch?.[1] || fallbackName;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to export transactions."
+      );
+    } finally {
+      setExporting(null);
+    }
   }
 
   return (
+    <div className="flex flex-col items-end gap-2">
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -168,7 +208,7 @@ export default function TransactionExport({
       >
         <DropdownMenuItem
           disabled={exportDisabled}
-          onSelect={() => handleExport("csv")}
+          onSelect={() => void handleExport("csv")}
           className="min-h-11 cursor-pointer gap-2 rounded-xl px-3 focus:bg-[#8FA58A]/15 focus:text-[#343B32]"
         >
           <FileText
@@ -180,7 +220,7 @@ export default function TransactionExport({
 
         <DropdownMenuItem
           disabled={exportDisabled}
-          onSelect={() => handleExport("xlsx")}
+          onSelect={() => void handleExport("xlsx")}
           className="min-h-11 cursor-pointer gap-2 rounded-xl px-3 focus:bg-[#8FA58A]/15 focus:text-[#343B32]"
         >
           <FileSpreadsheet
@@ -191,5 +231,11 @@ export default function TransactionExport({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {errorMessage && (
+      <p role="alert" className="text-xs text-destructive">
+        {errorMessage}
+      </p>
+    )}
+    </div>
   );
 }

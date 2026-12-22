@@ -9,6 +9,12 @@ import {
 
 import BreadyMascot from "./BreadyMascot";
 import BreadyChatPanel from "./BreadyChatPanel";
+import {
+  PO_BREADY_POS_COOKIE,
+  getClientCookie,
+  parseBreadyPosCookie,
+  setClientCookie,
+} from "@/lib/preference-cookies";
 
 type Position = {
   x: number;
@@ -50,10 +56,10 @@ export default function BreadyCopilot() {
   });
 
   const [dragging, setDragging] = useState(false);
-  const [manuallyPlaced, setManuallyPlaced] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const positionRef = useRef(position);
+  const manuallyPlacedRef = useRef(false);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -86,6 +92,15 @@ export default function BreadyCopilot() {
   }, []);
 
   useEffect(() => {
+    const savedPos = parseBreadyPosCookie(
+      getClientCookie(PO_BREADY_POS_COOKIE)
+    );
+
+    if (savedPos) {
+      positionRef.current = boundPosition(savedPos.x, savedPos.y);
+      manuallyPlacedRef.current = true;
+    }
+
     const updateBounds = () => {
       const current = positionRef.current;
 
@@ -111,16 +126,13 @@ export default function BreadyCopilot() {
   }, []);
 
   useEffect(() => {
-    if (
-      open ||
-      dragging ||
-      manuallyPlaced ||
-      reducedMotion
-    ) {
+    if (open || dragging || reducedMotion) {
       return;
     }
 
     const interval = window.setInterval(() => {
+      if (manuallyPlacedRef.current) return;
+
       const current = positionRef.current;
 
       if (current.x < 0) return;
@@ -137,7 +149,7 @@ export default function BreadyCopilot() {
     }, 6500);
 
     return () => window.clearInterval(interval);
-  }, [open, dragging, manuallyPlaced, reducedMotion]);
+  }, [open, dragging, reducedMotion]);
 
   function handlePointerDown(
     event: ReactPointerEvent<HTMLButtonElement>
@@ -194,8 +206,15 @@ export default function BreadyCopilot() {
     }
 
     if (drag.moved) {
-      setManuallyPlaced(true);
+      manuallyPlacedRef.current = true;
       suppressClickRef.current = true;
+      setClientCookie(
+        PO_BREADY_POS_COOKIE,
+        JSON.stringify({
+          x: Math.round(positionRef.current.x),
+          y: Math.round(positionRef.current.y),
+        })
+      );
     }
 
     setDragging(false);

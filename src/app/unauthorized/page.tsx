@@ -10,9 +10,19 @@ export default function UnauthorizedPage() {
       title="Akses terbatas"
       description="Akun kamu tidak memiliki izin untuk membuka halaman ini."
     >
-      <Button asChild className="po-button min-h-11 w-full">
-        <Link href="/login">Kembali ke halaman masuk</Link>
-      </Button>
+      <div className="space-y-3">
+        <Button asChild className="po-button min-h-11 w-full">
+          <Link href="/dashboard">Kembali ke Dashboard</Link>
+        </Button>
+
+        <Button
+          asChild
+          variant="outline"
+          className="h-11 w-full rounded-[14px] border-[#DCE5D5] bg-white text-[#343B32] hover:bg-[#f5eee5] hover:text-[#343B32]"
+        >
+          <Link href="/login">Halaman Masuk</Link>
+        </Button>
+      </div>
     </AuthShell>
   );
 }

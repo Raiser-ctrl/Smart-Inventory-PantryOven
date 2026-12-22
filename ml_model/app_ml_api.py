@@ -13,6 +13,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 # Router RAG PantryOven
 from rag.rag_router import router as rag_router
+from rag.scripts.retrieve_documents import warmup_rag_resources
 
 
 # ==========================================
@@ -195,6 +196,13 @@ async def lifespan(app: FastAPI):
     )
 
     try:
+        warmup_rag_resources()
+    except Exception as error:
+        print(
+            f"[RAG] Warmup skipped: {error}"
+        )
+
+    try:
         yield
     finally:
         model_bundle = None
@@ -295,15 +303,12 @@ def predict_stock(
         )
 
     try:
-        raw_prediction = model.predict(
-            input_data
-        )[0]
-
-        prediction = str(raw_prediction)
-
         raw_probabilities = (
             model.predict_proba(input_data)[0]
         )
+
+        best_index = int(np.argmax(raw_probabilities))
+        prediction = str(model.classes_[best_index])
 
     except Exception as error:
         raise HTTPException(

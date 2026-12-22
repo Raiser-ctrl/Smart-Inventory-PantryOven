@@ -2,6 +2,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import {
+  checkRateLimit,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -13,7 +17,7 @@ const ML_API_URL = (
 
 const WINDOW_DAYS = 30;
 const MAX_BODY_BYTES = 4096;
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 const MAX_TRANSACTIONS = 10000;
 
 const UUID_REGEX =
@@ -271,6 +275,19 @@ export async function POST(request: NextRequest) {
 
     if (!auth.authorized) {
       return jsonError(auth.message, auth.status);
+    }
+
+    const limitResult = checkRateLimit(
+      `ai-rag:${auth.profile.id}`,
+      20,
+      60_000
+    );
+
+    if (!limitResult.allowed) {
+      return rateLimitExceededResponse(
+        limitResult,
+        "Terlalu banyak permintaan ringkasan AI. Coba lagi sebentar."
+      );
     }
 
     // ======================================

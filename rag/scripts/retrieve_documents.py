@@ -4,6 +4,7 @@ import os
 # Aktifkan offline mode sebelum mengimpor library Hugging Face.
 os.environ["HF_HUB_OFFLINE"] = "1"
 
+from functools import lru_cache
 from pathlib import Path
 import sys
 from threading import Lock
@@ -25,7 +26,9 @@ MODEL_NAME = (
 
 
 _embedding_model: SentenceTransformer | None = None
+_chroma_client = None
 _model_lock = Lock()
+_chroma_lock = Lock()
 
 
 def _get_embedding_model() -> SentenceTransformer:
@@ -43,41 +46,43 @@ def _get_embedding_model() -> SentenceTransformer:
         return _embedding_model
 
 
-def retrieve_documents(query: str, top_k: int = 3):
-    """Cari dokumen Knowledge Base berdasarkan makna pertanyaan."""
+def _get_collection():
+    global _chroma_client
 
-    query = query.strip()
+    with _chroma_lock:
+        if _chroma_client is None:
+            _chroma_client = chromadb.PersistentClient(
+                path=str(CHROMA_DIR)
+            )
 
-    if not query:
-        raise ValueError("Pertanyaan tidak boleh kosong.")
-
-    if not isinstance(top_k, int) or not 1 <= top_k <= 10:
-        raise ValueError("top_k harus antara 1 dan 10.")
-
-    if not CHROMA_DIR.exists():
-        raise FileNotFoundError(
-            "ChromaDB belum tersedia. "
-            "Jalankan indexing terlebih dahulu."
+        return _chroma_client.get_collection(
+            name=COLLECTION_NAME
         )
 
+
+def warmup_rag_resources() -> None:
+    _get_embedding_model()
+    if CHROMA_DIR.exists():
+        _get_collection()
+
+
+@lru_cache(maxsize=128)
+def _retrieve_documents_cached(
+    query: str,
+    top_k: int,
+) -> tuple[dict, ...]:
     started = perf_counter()
     model = _get_embedding_model()
     model_seconds = perf_counter() - started
 
     started = perf_counter()
-    client = chromadb.PersistentClient(
-        path=str(CHROMA_DIR)
-    )
-
-    collection = client.get_collection(
-        name=COLLECTION_NAME
-    )
+    collection = _get_collection()
 
     total_documents = collection.count()
     collection_seconds = perf_counter() - started
 
     if total_documents == 0:
-        return []
+        return ()
 
     # Mengubah pertanyaan menjadi embedding.
     started = perf_counter()
@@ -121,7 +126,7 @@ def retrieve_documents(query: str, top_k: int = 3):
         or not metadatas
         or not distances
     ):
-        return []
+        return ()
 
     retrieved = []
 
@@ -153,7 +158,30 @@ def retrieve_documents(query: str, top_k: int = 3):
             "distance": float(distance),
         })
 
-    return retrieved
+    return tuple(retrieved)
+
+
+def retrieve_documents(query: str, top_k: int = 3):
+    """Cari dokumen Knowledge Base berdasarkan makna pertanyaan."""
+
+    query = query.strip()
+
+    if not query:
+        raise ValueError("Pertanyaan tidak boleh kosong.")
+
+    if not isinstance(top_k, int) or not 1 <= top_k <= 10:
+        raise ValueError("top_k harus antara 1 dan 10.")
+
+    if not CHROMA_DIR.exists():
+        raise FileNotFoundError(
+            "ChromaDB belum tersedia. "
+            "Jalankan indexing terlebih dahulu."
+        )
+
+    return [
+        dict(item)
+        for item in _retrieve_documents_cached(query, top_k)
+    ]
 
 
 def main():

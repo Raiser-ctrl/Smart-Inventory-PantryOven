@@ -9,18 +9,14 @@ export default async function ProfilePage() {
   const profile = await requireApprovedUser();
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 text-[#343B32] sm:space-y-6">
       {/* Page heading */}
-      <header className="mb-5 sm:mb-6">
-        <p className="mb-2 text-sm font-medium text-[#617451]">
-          Account
-        </p>
-
+      <header>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           My Profile
         </h1>
 
-        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+        <p className="mt-1.5 max-w-xl text-sm leading-6 text-[#5F705B]">
           Kelola informasi pribadi dan identitas akun PantryOven kamu.
         </p>
       </header>

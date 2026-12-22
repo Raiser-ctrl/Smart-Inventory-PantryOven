@@ -64,7 +64,7 @@ function PasswordField({
             description ? `${id}-help` : undefined
           }
           className="
-            h-11 w-full min-w-0 rounded-xl border-[#8FA58A]/30 bg-white/80 text-base focus-visible:ring-[#8FA58A]/45 sm:text-sm dark:border-input dark:bg-input/30 pr-12
+            h-11 w-full min-w-0 rounded-xl border-[#8FA58A]/30 bg-white/80 text-base text-[#343B32] focus-visible:ring-[#8FA58A]/45 sm:text-sm pr-12
             [&::-ms-reveal]:hidden
             [&::-ms-clear]:hidden
           "
@@ -85,9 +85,9 @@ function PasswordField({
           className="
             absolute inset-y-0 right-0
             flex w-11 items-center justify-center
-            rounded-lg text-muted-foreground
+            rounded-lg text-[#5F705B]
             transition-colors
-            hover:text-foreground
+            hover:text-[#343B32]
             focus-visible:outline-none
             focus-visible:ring-2
             focus-visible:ring-[#8FA58A]/60
@@ -112,7 +112,7 @@ function PasswordField({
       {description && (
         <p
           id={`${id}-help`}
-          className="text-xs leading-5 text-muted-foreground"
+          className="text-xs leading-5 text-[#5F705B]"
         >
           {description}
         </p>
@@ -323,7 +323,7 @@ export function PasswordForm() {
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
         >
           <AlertCircle
             aria-hidden="true"
@@ -339,7 +339,7 @@ export function PasswordForm() {
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-400"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
         >
           <CheckCircle2
             aria-hidden="true"

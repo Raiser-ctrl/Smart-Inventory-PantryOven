@@ -164,7 +164,7 @@ export function AccountMenu({
           <LogoutButton
             variant="ghost"
             showLabel
-            className="h-10 w-full justify-start gap-3 rounded-xl px-3 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+            className="h-10 w-full justify-start gap-3 rounded-xl px-3 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
           />
         </div>
       </DropdownMenuContent>

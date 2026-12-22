@@ -12,6 +12,10 @@ import {
   YAxis,
 } from "recharts";
 
+import {
+  compactIntegerFormatter as compactFormatter,
+  integerFormatter as formatter,
+} from "@/lib/format";
 import { useContainerWidth } from "@/hooks/useContainerWidth";
 
 type TransactionType =
@@ -30,14 +34,6 @@ type DailyActivity = {
   waste: number;
 };
 
-type LowStockItem = {
-  id: string;
-  name: string;
-  unit: string;
-  current_stock: number;
-  minimum_stock: number;
-};
-
 type ItemSeries = {
   item_id: string;
   name: string;
@@ -50,26 +46,18 @@ type ItemSeries = {
 
 type AnalyticsData = {
   itemSeries?: ItemSeries[];
-  totals: Record<TransactionType, number>;
   daily: DailyActivity[];
-  lowStock: LowStockItem[];
-  lowStockCount: number;
 };
 
 type Props = {
   data: AnalyticsData;
   period?: 7 | 30;
-  inventoryAvailable?: boolean;
 };
 
 type ChartEntry = DailyActivity & {
   label: string;
   rangeLabel?: string;
 };
-
-const formatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
 
 const DAY_MS = 86_400_000;
 
@@ -212,7 +200,6 @@ function ActivityChart({
   width,
   weekly,
   unit,
-  quantityMode,
 }: {
   data: ChartEntry[];
   selected: ActivityFilter;
@@ -220,7 +207,6 @@ function ActivityChart({
   width: number;
   weekly: boolean;
   unit: string;
-  quantityMode: boolean;
 }) {
   const visibleTypes = activityTypes.filter(
     (type) =>
@@ -287,9 +273,9 @@ function ActivityChart({
       />
 
       <YAxis
-        allowDecimals={quantityMode}
+        allowDecimals={false}
         domain={[0, "auto"]}
-        tickFormatter={(value: number) => new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format(value)}
+        tickFormatter={(value: number) => compactFormatter.format(value)}
         axisLine={false}
         tickLine={false}
         width={48}
@@ -356,6 +342,7 @@ function ActivityChart({
 
 export default function InventoryAnalytics({ data, period = 7 }: Props) {
   const [itemId, setItemId] = useState("all");
+  const [selectedType, setSelectedType] = useState<ActivityFilter>("all");
   const headingId = useId();
   const itemSelectId = useId();
   const { ref: chartContainerRef, width: chartWidth } = useContainerWidth<HTMLDivElement>();
@@ -382,10 +369,11 @@ export default function InventoryAnalytics({ data, period = 7 }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 id={headingId} className="text-base font-semibold tracking-tight text-[#343b32]">
-            Stock Activity
+            Aktivitas Stok
           </h3>
           <p className="mt-1 text-xs text-[#677260]">
-            {period} hari terakhir · {weekly ? "Per 7 hari" : "Harian"}
+            {period} hari terakhir · {weekly ? "Per 7 hari" : "Harian"} ·{" "}
+            {item ? `Kuantitas (${unit})` : "Jumlah transaksi"}
           </p>
         </div>
         <div className="w-full min-w-0 sm:w-44">
@@ -404,25 +392,50 @@ export default function InventoryAnalytics({ data, period = 7 }: Props) {
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2" aria-label="Legenda chart">
-        {activityTypes.map(type => (
-          <span key={type.key} className="inline-flex items-center gap-1.5 text-[11px] text-[#5d6857]">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: type.color }} />
-            {type.label}
-          </span>
-        ))}
+      <div
+        className="mt-4 flex flex-wrap gap-1.5"
+        role="group"
+        aria-label="Filter jenis aktivitas"
+      >
+        {activityTypes.map((type) => {
+          const active = selectedType === type.key;
+          const dimmed = selectedType !== "all" && !active;
+
+          return (
+            <button
+              key={type.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() =>
+                setSelectedType((current) =>
+                  current === type.key ? "all" : type.key
+                )
+              }
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#536d50] ${
+                active
+                  ? "border-[#536d50]/35 bg-[#536d50]/10 text-[#343b32]"
+                  : dimmed
+                    ? "border-transparent bg-white/30 text-[#7A8775] opacity-65 hover:opacity-100"
+                    : "border-white/60 bg-white/50 text-[#5d6857] hover:bg-white/80"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: type.color }}
+              />
+              {type.label}
+            </button>
+          );
+        })}
       </div>
-      <p className="mt-4 text-[11px] text-[#677260]">
-        {item ? `Kuantitas (${unit})` : "Jumlah transaksi"}
-      </p>
-      <div ref={chartContainerRef} className="mt-1 min-h-[224px] w-full min-w-0 sm:min-h-[292px]">
+      <div ref={chartContainerRef} className="mt-3 min-h-[224px] w-full min-w-0 sm:min-h-[292px]">
         {chartWidth > 0 && hasActivity ? (
           <ActivityChart
             data={displayedData}
             weekly={weekly}
             unit={unit}
-            quantityMode={Boolean(item)}
-            selected="all"
+            selected={selectedType}
             mobile={isMobile}
             width={chartWidth}
           />
@@ -432,11 +445,6 @@ export default function InventoryAnalytics({ data, period = 7 }: Props) {
           </div>
         )}
       </div>
-      {hasActivity && (
-        <p className="mt-2 text-center text-[11px] text-[#677260]">
-          Arahkan kursor atau ketuk batang untuk detail.
-        </p>
-      )}
     </section>
   );
 }

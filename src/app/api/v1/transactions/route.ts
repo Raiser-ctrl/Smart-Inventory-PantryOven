@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import { CACHE_TAGS, invalidateTags } from "@/lib/cache-tags";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -83,9 +84,9 @@ function isValidQuantity(
   );
 }
 
-// Match the database numeric(12, 2) precision without silently rounding.
+// Match the database numeric(14, 4) precision without silently rounding.
 function hasValidQuantityPrecision(value: number): boolean {
-  return Number(value.toFixed(2)) === value;
+  return Number(value.toFixed(4)) === value;
 }
 
 // Escape LIKE wildcards in item-name search
@@ -503,7 +504,7 @@ export async function POST(request: NextRequest) {
 
     if (!hasValidQuantityPrecision(quantity)) {
       return jsonError(
-        "Jumlah transaksi maksimal 2 angka di belakang koma.",
+        "Jumlah transaksi maksimal 4 angka di belakang koma.",
         400
       );
     }
@@ -592,7 +593,7 @@ export async function POST(request: NextRequest) {
 
       if (error.message.includes("INVALID_QUANTITY_PRECISION")) {
         return jsonError(
-          "Jumlah transaksi maksimal 2 angka di belakang koma.",
+          "Jumlah transaksi maksimal 4 angka di belakang koma.",
           400
         );
       }
@@ -631,6 +632,12 @@ export async function POST(request: NextRequest) {
         500
       );
     }
+
+    invalidateTags(
+      CACHE_TAGS.inventoryTransactions,
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.inventoryItems
+    );
 
     return NextResponse.json(
       {

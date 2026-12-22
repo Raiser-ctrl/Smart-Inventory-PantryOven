@@ -4,7 +4,7 @@ function Placeholder({ className = "" }: { className?: string }) {
 
 export default function TransactionsLoading() {
   return (
-    <div role="status" aria-label="Memuat transactions" className="min-w-0 space-y-4 pb-28 lg:space-y-5 lg:pb-6">
+    <div role="status" aria-label="Memuat transactions" className="mx-auto w-full min-w-0 max-w-7xl space-y-4 lg:space-y-5">
       <span className="sr-only">Sedang memuat riwayat transaksi.</span>
       <div aria-hidden="true" className="space-y-4 lg:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">

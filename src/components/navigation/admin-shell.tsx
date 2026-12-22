@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -16,6 +16,10 @@ import {
 
 import { AppSidebar } from "./app-sidebar";
 import { AccountMenu } from "./account-menu";
+import {
+  PO_SIDEBAR_PINNED_COOKIE,
+  setClientCookie,
+} from "@/lib/preference-cookies";
 
 type UserRole = "admin" | "staff";
 
@@ -23,6 +27,7 @@ type AdminShellProps = {
   children: ReactNode;
   role?: UserRole;
   fullName?: string | null;
+  initialSidebarPinned?: boolean;
 };
 
 type NavigationItem = {
@@ -47,6 +52,11 @@ const primaryNavigation: NavigationItem[] = [
     href: "/transactions",
     icon: ArrowLeftRight,
   },
+  {
+    label: "Recipes",
+    href: "/recipes",
+    icon: ChefHat,
+  },
 ];
 
 const adminNavigation: NavigationItem = {
@@ -69,8 +79,23 @@ export function AdminShell({
   children,
   role = "staff",
   fullName,
+  initialSidebarPinned = false,
 }: AdminShellProps) {
   const pathname = usePathname();
+  const [sidebarPinned, setSidebarPinned] = useState(
+    initialSidebarPinned
+  );
+
+  function toggleSidebarPin() {
+    setSidebarPinned((prev) => {
+      const next = !prev;
+      setClientCookie(
+        PO_SIDEBAR_PINNED_COOKIE,
+        next ? "true" : "false"
+      );
+      return next;
+    });
+  }
 
   const mobileNavigation =
     role === "admin"
@@ -80,38 +105,39 @@ export function AdminShell({
   return (
     <div className="po-workspace flex min-h-dvh min-w-0">
       {/* =====================================
-          Desktop Hover Sidebar
+          Desktop Sidebar
       ===================================== */}
 
       <aside
         aria-label="Navigasi utama"
         className={[
           "sticky top-0 z-50",
-          "hidden h-dvh w-[88px]",
-          "shrink-0 p-3 pr-0 lg:block",
+          "hidden h-dvh shrink-0 p-3 pr-0 transition-[width] duration-300 ease-out motion-reduce:transition-none lg:block",
+          sidebarPinned ? "w-[260px]" : "w-[88px]",
         ].join(" ")}
       >
         <div
           className={[
-            "group/sidebar relative h-full w-[64px]",
+            "group/sidebar relative h-full",
             "overflow-hidden rounded-[26px]",
             "border border-white/30",
-            "bg-[#faf7f0]/30",
             "backdrop-blur-2xl",
-            "shadow-[0_8px_32px_rgba(52,59,50,0.05)]",
             "transition-[width,background-color,box-shadow]",
             "duration-300 ease-out",
-            "hover:w-[248px]",
-            "focus-within:w-[248px]",
-            "hover:bg-[#faf7f0]/60",
-            "focus-within:bg-[#faf7f0]/60",
-            "hover:shadow-[0_18px_48px_rgba(52,59,50,0.12)]",
             "motion-reduce:transition-none",
+            sidebarPinned
+              ? "w-[248px] bg-[#faf7f0]/60 shadow-[0_18px_48px_rgba(52,59,50,0.12)]"
+              : [
+                  "w-[64px] bg-[#faf7f0]/30 shadow-[0_8px_32px_rgba(52,59,50,0.05)]",
+                  "hover:w-[248px] focus-within:w-[248px]",
+                  "hover:bg-[#faf7f0]/60 focus-within:bg-[#faf7f0]/60",
+                  "hover:shadow-[0_18px_48px_rgba(52,59,50,0.12)]",
+                ].join(" "),
           ].join(" ")}
         >
           <AppSidebar
-            collapsed
-            onToggle={() => {}}
+            collapsed={!sidebarPinned}
+            onToggle={toggleSidebarPin}
             role={role}
           />
         </div>

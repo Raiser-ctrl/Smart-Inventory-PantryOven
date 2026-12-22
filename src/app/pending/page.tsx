@@ -38,16 +38,16 @@ export default async function PendingPage() {
             />
           </div>
 
-          <h2 className="text-lg font-semibold tracking-tight text-[#343B32]">
-            Menunggu Persetujuan
+          <h2 className="text-base font-semibold tracking-tight text-[#343B32]">
+            Status Akun
           </h2>
 
-          <p className="mt-3 text-sm leading-7 text-[#5F705B]">
+          <p className="mt-2.5 text-sm leading-7 text-[#5F705B]">
             Halo,{" "}
             <span className="font-semibold text-[#343B32]">
               {displayName}
             </span>
-            ! Akun kamu sedang ditinjau oleh Admin.
+            ! Akun kamu sedang ditinjau oleh administrator.
             Kamu akan mendapatkan akses setelah
             akun disetujui.
           </p>
@@ -66,7 +66,7 @@ export default async function PendingPage() {
 
         {/* Next step */}
         <p className="px-1 text-center text-sm leading-6 text-[#5F705B]">
-          Hubungi Admin jika kamu membutuhkan bantuan
+          Hubungi administrator jika kamu membutuhkan bantuan
           terkait aktivasi akun.
         </p>
 

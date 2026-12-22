@@ -1,19 +1,27 @@
 
 import { AlertCircle, ArrowRight, Package } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { requireApprovedUser } from "@/lib/auth";
 import { getInventoryItems } from "@/lib/inventory";
+import {
+  PO_INVENTORY_PREFS_COOKIE,
+  parseInventoryPrefsCookie,
+  type InventoryCategoryPref,
+} from "@/lib/preference-cookies";
 
 import InventoryWorkspace from "@/components/inventory/InventoryWorkspace";
 
 export const dynamic = "force-dynamic";
 
 type InventoryStatus = "active" | "archived" | "all";
+type StockFilter = "all" | "low" | "healthy";
 
 type InventoryPageProps = {
   searchParams: Promise<{
     status?: string | string[];
+    stock?: string | string[];
   }>;
 };
 
@@ -23,7 +31,14 @@ export default async function InventoryPage({
   // Only approved Admin and Staff accounts can access inventory.
   const profile = await requireApprovedUser();
 
-  const params = await searchParams;
+  const [params, cookieStore] = await Promise.all([
+    searchParams,
+    cookies(),
+  ]);
+
+  const savedPrefs = parseInventoryPrefsCookie(
+    cookieStore.get(PO_INVENTORY_PREFS_COOKIE)?.value
+  );
 
   const requestedStatus = Array.isArray(params.status)
     ? params.status[0]
@@ -31,9 +46,23 @@ export default async function InventoryPage({
 
   const initialStatus: InventoryStatus =
     requestedStatus === "archived" ||
-    requestedStatus === "all"
+    requestedStatus === "all" ||
+    requestedStatus === "active"
       ? requestedStatus
-      : "active";
+      : (savedPrefs.status ?? "active");
+
+  const initialCategory: InventoryCategoryPref =
+    savedPrefs.category ?? "all";
+
+  const requestedStock = Array.isArray(params.stock)
+    ? params.stock[0]
+    : params.stock;
+
+  const initialStockFilter: StockFilter =
+    initialStatus !== "archived" &&
+    (requestedStock === "low" || requestedStock === "healthy")
+      ? requestedStock
+      : "all";
 
   let items: Awaited<
     ReturnType<typeof getInventoryItems>
@@ -123,9 +152,11 @@ export default async function InventoryPage({
   return (
     <div className="mx-auto w-full min-w-0 max-w-7xl">
       <InventoryWorkspace
-        key={initialStatus}
+        key={`${initialStatus}:${initialStockFilter}:${initialCategory}`}
         items={items}
         initialStatus={initialStatus}
+        initialStockFilter={initialStockFilter}
+        initialCategory={initialCategory}
         role={profile.role}
       />
     </div>

@@ -31,7 +31,10 @@ export default async function SuspendedPage() {
             {profile.full_name?.trim() || "Pengguna PantryOven"}
           </p>
         </div>
-        <LogoutButton />
+        <LogoutButton
+          variant="outline"
+          className="h-12 w-full rounded-[14px] border-[#DCE5D5] bg-white text-[#343B32] hover:bg-[#f5eee5] hover:text-[#343B32]"
+        />
       </div>
     </AuthShell>
   );

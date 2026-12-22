@@ -1,6 +1,8 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import { performance } from "node:perf_hooks";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export type InventoryItem = {
@@ -18,8 +20,7 @@ const shouldMeasurePerformance =
   process.env.NODE_ENV === "development" ||
   process.env.PERF_DEBUG === "true";
 
-// Fetch current inventory stock from Supabase.
-export async function getInventoryItems(): Promise<InventoryItem[]> {
+async function fetchInventoryItemsFromDb(): Promise<InventoryItem[]> {
   const startedAt = performance.now();
 
   const { data, error } = await supabaseAdmin
@@ -48,4 +49,17 @@ export async function getInventoryItems(): Promise<InventoryItem[]> {
   }
 
   return (data ?? []) as InventoryItem[];
+}
+
+const getCachedInventoryItems = unstable_cache(
+  fetchInventoryItemsFromDb,
+  ["inventory-current-stock"],
+  {
+    tags: [CACHE_TAGS.inventoryItems],
+    revalidate: 30,
+  }
+);
+
+export async function getInventoryItems(): Promise<InventoryItem[]> {
+  return getCachedInventoryItems();
 }

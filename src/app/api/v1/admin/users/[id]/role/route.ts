@@ -2,6 +2,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiAdmin } from "@/lib/api-auth";
+import {
+  NO_STORE_HEADERS,
+  isValidUuid,
+  verifyJsonContentType,
+  verifyRequestOrigin,
+} from "@/lib/api-security";
 import { createClient } from "@/lib/supabase/server";
 
 type RouteContext = {
@@ -10,8 +16,12 @@ type RouteContext = {
 
 type UserRole = "admin" | "staff";
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function failedResponse(message: string, status: number) {
+  return NextResponse.json(
+    { status: "failed", message },
+    { status, headers: NO_STORE_HEADERS }
+  );
+}
 
 const ERROR_MESSAGES: Record<string, {
   status: number;
@@ -62,32 +72,27 @@ export async function PATCH(
   const auth = await verifyApiAdmin();
 
   if (!auth.authorized) {
-    return NextResponse.json(
-      { status: "failed", message: auth.message },
-      { status: auth.status }
-    );
+    return failedResponse(auth.message, auth.status);
+  }
+
+  const originError = verifyRequestOrigin(request, failedResponse);
+  if (originError) {
+    return originError;
+  }
+
+  const contentTypeError = verifyJsonContentType(request, failedResponse);
+  if (contentTypeError) {
+    return contentTypeError;
   }
 
   const { id } = await context.params;
 
-  if (!UUID_PATTERN.test(id)) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: "ID pengguna tidak valid.",
-      },
-      { status: 400 }
-    );
+  if (!isValidUuid(id)) {
+    return failedResponse("ID pengguna tidak valid.", 400);
   }
 
   if (id === auth.profile.id) {
-    return NextResponse.json(
-      {
-        status: "failed",
-        message: "Tidak dapat mengubah role sendiri.",
-      },
-      { status: 403 }
-    );
+    return failedResponse("Tidak dapat mengubah role sendiri.", 403);
   }
 
   let body: unknown;

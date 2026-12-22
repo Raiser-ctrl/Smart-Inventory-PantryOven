@@ -22,20 +22,6 @@
   --po-motion: 200ms cubic-bezier(.2, .8, .2, 1);
 }
 
-.dark {
-  --po-cream: #20251f;
-  --po-surface: #2b322a;
-  --po-sage: #a3b99d;
-  --po-sage-deep: #c2d7ba;
-  --po-crust: #deb18b;
-  --po-dough: #514439;
-  --po-cocoa: #f3efe5;
-
-  --po-glass-bg: rgb(39 47 38 / 88%);
-  --po-glass-border: rgb(255 255 255 / 12%);
-  --po-glass-shadow: 0 16px 48px rgb(0 0 0 / 24%);
-}
-
 /* Scoped workspace: existing auth pages stay untouched. */
 
 .po-workspace {

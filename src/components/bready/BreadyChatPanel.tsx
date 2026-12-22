@@ -15,6 +15,7 @@ import BreadyMascot from "./BreadyMascot";
 import BreadyMessage, {
   type BreadyChatMessage,
 } from "./BreadyMessage";
+import { fetchWithClientCache } from "@/lib/client-cache";
 
 type Props = {
   onClose: () => void;
@@ -112,13 +113,8 @@ type ApiErrorResponse = {
   message?: string;
 };
 
+import { formatInteger as fmt } from "@/lib/format";
 const LEAD_TIME_OPTIONS = [1, 3, 7, 14];
-
-const formatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
-
-const fmt = (value: number) => formatter.format(value);
 
 class ApiRequestError extends Error {
   status: number;
@@ -187,7 +183,7 @@ function parseItems(raw: unknown): Item[] {
 
 async function requestApi<T>(
   url: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
   body?: Record<string, unknown>
 ): Promise<T> {
   let response: Response;
@@ -196,7 +192,7 @@ async function requestApi<T>(
     response = await fetch(url, {
       method: body ? "POST" : "GET",
       credentials: "same-origin",
-      cache: "no-store",
+      cache: body ? "no-store" : "default",
       signal,
       headers: body
         ? { "Content-Type": "application/json" }
@@ -204,7 +200,7 @@ async function requestApi<T>(
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (error) {
-    if (signal.aborted) {
+    if (signal?.aborted) {
       throw error;
     }
 
@@ -248,6 +244,137 @@ async function requestApi<T>(
   }
 
   return result.data as T;
+}
+
+async function streamChatApi(
+  signal: AbortSignal,
+  body: Record<string, unknown>,
+  onStatus: (message: string) => void,
+  onDelta?: (delta: string) => void
+): Promise<ChatReply> {
+  let response: Response;
+
+  try {
+    response = await fetch("/api/v1/ai/chat", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream, application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (signal.aborted) {
+      throw error;
+    }
+
+    throw new ApiRequestError(
+      "Tidak dapat terhubung ke server. Periksa koneksi dan coba lagi.",
+      0
+    );
+  }
+
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+
+  if (!response.ok || !contentType.includes("text/event-stream") || !response.body) {
+    let parsed: Envelope<ChatReply> | ApiErrorResponse | null = null;
+    try {
+      parsed = (await response.json()) as Envelope<ChatReply> | ApiErrorResponse;
+    } catch {
+      parsed = null;
+    }
+
+    if (
+      response.ok &&
+      parsed &&
+      "success" in parsed &&
+      parsed.success === true &&
+      "data" in parsed &&
+      parsed.data
+    ) {
+      return parsed.data;
+    }
+
+    const message =
+      parsed && typeof parsed.message === "string" && parsed.message.trim()
+        ? parsed.message
+        : `Permintaan gagal (${response.status}).`;
+
+    throw new ApiRequestError(message, response.status);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalReply: ChatReply | null = null;
+
+  const processEventBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventName = "message";
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) return;
+
+    const payload = JSON.parse(dataLines.join("\n")) as {
+      message?: string;
+      delta?: string;
+      status?: number;
+      data?: ChatReply;
+    };
+
+    if (eventName === "status" && typeof payload.message === "string") {
+      onStatus(payload.message);
+    } else if (
+      eventName === "delta" &&
+      typeof payload.delta === "string" &&
+      onDelta
+    ) {
+      onDelta(payload.delta);
+    } else if (eventName === "error") {
+      throw new ApiRequestError(
+        payload.message || "Layanan AI mengalami kendala.",
+        typeof payload.status === "number" ? payload.status : 502
+      );
+    } else if (eventName === "done" && payload.data) {
+      finalReply = payload.data;
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? "";
+
+    for (const part of parts) {
+      if (part.trim()) {
+        processEventBlock(part);
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    processEventBlock(buffer);
+  }
+
+  if (!finalReply) {
+    throw new ApiRequestError("Respons AI tidak lengkap.", 502);
+  }
+
+  return finalReply;
 }
 
 function stockSummary(items: Item[]) {
@@ -418,6 +545,32 @@ export default function BreadyChatPanel({ onClose }: Props) {
     setMessages(next);
   }
 
+  function upsertAssistantMessage(
+    id: string,
+    content: string,
+    append = false
+  ) {
+    if (!mounted.current) return;
+
+    const existing = messagesRef.current.some(
+      (message) => message.id === id
+    );
+
+    const next = existing
+      ? messagesRef.current.map((message) =>
+          message.id === id
+            ? {
+                ...message,
+                content: append ? message.content + content : content,
+              }
+            : message
+        )
+      : [...messagesRef.current, { id, role: "assistant" as const, content }];
+
+    messagesRef.current = next;
+    setMessages(next);
+  }
+
   useEffect(() => {
     mounted.current = true;
     inputRef.current?.focus();
@@ -427,9 +580,10 @@ export default function BreadyChatPanel({ onClose }: Props) {
 
     void (async () => {
       try {
-        const raw = await requestApi<unknown>(
+        const raw = await fetchWithClientCache(
           "/api/v1/items",
-          abort.signal
+          () => requestApi<unknown>("/api/v1/items"),
+          { ttlMs: 10_000 }
         );
 
         const parsed = parseItems(raw);
@@ -503,10 +657,15 @@ export default function BreadyChatPanel({ onClose }: Props) {
     initialController.current?.abort();
     initialController.current = null;
 
-    const raw = await requestApi<unknown>(
+    const raw = await fetchWithClientCache(
       "/api/v1/items",
-      signal
+      () => requestApi<unknown>("/api/v1/items"),
+      { ttlMs: 10_000 }
     );
+
+    if (signal.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
 
     const parsed = parseItems(raw);
 
@@ -725,15 +884,30 @@ export default function BreadyChatPanel({ onClose }: Props) {
     await runTask(
       async (signal) => {
         let data: ChatReply;
+        const streamId =
+          globalThis.crypto?.randomUUID?.() ??
+          `${Date.now()}-${Math.random()}`;
+        let streamed = false;
 
         try {
-          data = await requestApi<ChatReply>(
-            "/api/v1/ai/chat",
+          data = await streamChatApi(
             signal,
             {
               message: question,
               history,
               context,
+            },
+            (statusMessage) => {
+              if (mounted.current && !signal.aborted) {
+                setLoadingText(statusMessage);
+              }
+            },
+            (delta) => {
+              if (mounted.current && !signal.aborted) {
+                streamed = true;
+                setLoading(false);
+                upsertAssistantMessage(streamId, delta, true);
+              }
             }
           );
         } catch (error) {
@@ -791,7 +965,11 @@ export default function BreadyChatPanel({ onClose }: Props) {
           );
         }
 
-        say("assistant", data.answer);
+        if (streamed) {
+          upsertAssistantMessage(streamId, data.answer, false);
+        } else {
+          say("assistant", data.answer);
+        }
 
         if (
           context === "general" &&

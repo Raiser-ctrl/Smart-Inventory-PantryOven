@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import {
+  checkRateLimit,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
   normalizeDate,
@@ -21,7 +25,7 @@ const VALID_TYPES = [
 
 type ArchiveStatus = "active" | "archived" | "all";
 
-const BATCH_SIZE = 500;
+const BATCH_SIZE = 1000;
 const MAX_EXPORT_ROWS = 50_000;
 const MAX_SEARCH_LENGTH = 100;
 
@@ -405,7 +409,7 @@ function createExcelReport(
     };
 
     quantityCell.numFmt =
-      '+#,##0.##;-#,##0.##;0';
+      '+#,##0.####;-#,##0.####;0';
   });
 
   // Display empty report message
@@ -468,6 +472,19 @@ export async function GET(request: NextRequest) {
 
     if (!auth.authorized) {
       return jsonError(auth.message, auth.status);
+    }
+
+    const limitResult = checkRateLimit(
+      `tx-export:${auth.profile.id}`,
+      10,
+      60_000
+    );
+
+    if (!limitResult.allowed) {
+      return rateLimitExceededResponse(
+        limitResult,
+        "Terlalu banyak permintaan ekspor. Coba lagi sebentar."
+      );
     }
 
     // Read export parameters

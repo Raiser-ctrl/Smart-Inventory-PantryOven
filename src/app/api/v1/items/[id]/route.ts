@@ -5,6 +5,7 @@ import {
   verifyApiAdmin,
   verifyApiStaff,
 } from "@/lib/api-auth";
+import { CACHE_TAGS, invalidateTags } from "@/lib/cache-tags";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -502,6 +503,13 @@ export async function PATCH(
 
     const item = data as Record<string, unknown>;
 
+    invalidateTags(
+      CACHE_TAGS.inventoryItems,
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.recipes,
+      CACHE_TAGS.productionOrders
+    );
+
     return NextResponse.json(
       {
         success: true,
@@ -607,6 +615,13 @@ export async function DELETE(
         500
       );
     }
+
+    invalidateTags(
+      CACHE_TAGS.inventoryItems,
+      CACHE_TAGS.inventoryAnalytics,
+      CACHE_TAGS.recipes,
+      CACHE_TAGS.productionOrders
+    );
 
     return NextResponse.json(
       {

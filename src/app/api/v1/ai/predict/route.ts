@@ -2,6 +2,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import {
+  checkRateLimit,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -21,7 +25,7 @@ const MIN_USAGE_DAYS = 3;
 
 const MAX_BODY_BYTES = 4096;
 const MAX_TRANSACTIONS = 10000;
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 
 const ML_API_URL =
   process.env.ML_API_URL ??
@@ -392,6 +396,19 @@ export async function POST(
       return jsonError(
         auth.message,
         auth.status
+      );
+    }
+
+    const limitResult = checkRateLimit(
+      `ai-predict:${auth.profile.id}`,
+      30,
+      60_000
+    );
+
+    if (!limitResult.allowed) {
+      return rateLimitExceededResponse(
+        limitResult,
+        "Terlalu banyak permintaan prediksi stok. Coba lagi sebentar."
       );
     }
 

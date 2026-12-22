@@ -1,6 +1,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 import logging
 import os
 import sys
@@ -139,6 +140,10 @@ diberikan sistem, bukan hasil perkiraan Gemini.
 # GEMINI CLIENT
 # ==========================================
 
+_gemini_client: genai.Client | None = None
+_gemini_client_lock = Lock()
+
+
 def create_gemini_client():
     """
     Membuat Gemini client dengan timeout
@@ -159,6 +164,15 @@ def create_gemini_client():
             ),
         ),
     )
+
+
+def get_gemini_client() -> genai.Client:
+    global _gemini_client
+
+    with _gemini_client_lock:
+        if _gemini_client is None:
+            _gemini_client = create_gemini_client()
+        return _gemini_client
 
 
 # ==========================================
@@ -218,125 +232,125 @@ def generate_with_retry(
 
     last_error = None
 
-    with create_gemini_client() as client:
+    client = get_gemini_client()
 
-        for model_index, model_name in enumerate(
-            models_to_try
+    for model_index, model_name in enumerate(
+        models_to_try
+    ):
+
+        is_fallback = model_index > 0
+
+        normalized_model = model_name.removeprefix(
+            "models/"
+        )
+
+        thinking_level = (
+            types.ThinkingLevel.LOW
+            if normalized_model in LOW_THINKING_MODELS
+            else None
+        )
+
+        generation_config = types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.2,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            thinking_config=(
+                types.ThinkingConfig(
+                    thinking_level=thinking_level,
+                )
+                if thinking_level is not None
+                else None
+            ),
+        )
+
+        logger.info(
+            "Using %s Gemini model=%s",
+            "fallback" if is_fallback else "primary",
+            model_name,
+        )
+
+        for attempt in range(
+            1,
+            MAX_RETRY_ATTEMPTS + 1,
         ):
 
-            is_fallback = model_index > 0
+            start_time = time.monotonic()
 
-            normalized_model = model_name.removeprefix(
-                "models/"
-            )
-
-            thinking_level = (
-                types.ThinkingLevel.LOW
-                if normalized_model in LOW_THINKING_MODELS
-                else None
-            )
-
-            generation_config = types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                temperature=0.2,
-                max_output_tokens=MAX_OUTPUT_TOKENS,
-                thinking_config=(
-                    types.ThinkingConfig(
-                        thinking_level=thinking_level,
-                    )
-                    if thinking_level is not None
-                    else None
-                ),
-            )
-
-            logger.info(
-                "Using %s Gemini model=%s",
-                "fallback" if is_fallback else "primary",
-                model_name,
-            )
-
-            for attempt in range(
-                1,
-                MAX_RETRY_ATTEMPTS + 1,
-            ):
-
-                start_time = time.monotonic()
-
-                try:
-                    logger.info(
-                        "Gemini request attempt %s/%s | model=%s",
-                        attempt,
-                        MAX_RETRY_ATTEMPTS,
-                        model_name,
-                    )
-
-                    response = client.models.generate_content(
-                        model=model_name,
-                        contents=prompt,
-                        config=generation_config,
-                    )
-
-                    elapsed = (
-                        time.monotonic() - start_time
-                    )
-
-                    logger.info(
-                        "Gemini request completed in %.2fs | model=%s",
-                        elapsed,
-                        model_name,
-                    )
-
-                    return response
-
-                except errors.APIError as error:
-                    elapsed = (
-                        time.monotonic() - start_time
-                    )
-
-                    status_code = error.code
-                    last_error = error
-
-                    logger.warning(
-                        "Gemini API error HTTP %s after %.2fs | model=%s",
-                        status_code,
-                        elapsed,
-                        model_name,
-                    )
-
-                    if status_code not in RETRYABLE_STATUS_CODES:
-                        raise
-
-                except (
-                    TimeoutError,
-                    ConnectionError,
-                ) as error:
-
-                    elapsed = (
-                        time.monotonic() - start_time
-                    )
-
-                    last_error = error
-
-                    logger.warning(
-                        "Gemini network error after %.2fs | "
-                        "model=%s | error=%s",
-                        elapsed,
-                        model_name,
-                        type(error).__name__,
-                    )
-
-                if attempt < MAX_RETRY_ATTEMPTS:
-                    log_retry(
-                        attempt,
-                        f"Temporary failure on {model_name}",
-                    )
-
-            if not is_fallback:
-                logger.warning(
-                    "Primary model unavailable. "
-                    "Switching to fallback: %s",
-                    FALLBACK_MODEL_NAME,
+            try:
+                logger.info(
+                    "Gemini request attempt %s/%s | model=%s",
+                    attempt,
+                    MAX_RETRY_ATTEMPTS,
+                    model_name,
                 )
+
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=generation_config,
+                )
+
+                elapsed = (
+                    time.monotonic() - start_time
+                )
+
+                logger.info(
+                    "Gemini request completed in %.2fs | model=%s",
+                    elapsed,
+                    model_name,
+                )
+
+                return response
+
+            except errors.APIError as error:
+                elapsed = (
+                    time.monotonic() - start_time
+                )
+
+                status_code = error.code
+                last_error = error
+
+                logger.warning(
+                    "Gemini API error HTTP %s after %.2fs | model=%s",
+                    status_code,
+                    elapsed,
+                    model_name,
+                )
+
+                if status_code not in RETRYABLE_STATUS_CODES:
+                    raise
+
+            except (
+                TimeoutError,
+                ConnectionError,
+            ) as error:
+
+                elapsed = (
+                    time.monotonic() - start_time
+                )
+
+                last_error = error
+
+                logger.warning(
+                    "Gemini network error after %.2fs | "
+                    "model=%s | error=%s",
+                    elapsed,
+                    model_name,
+                    type(error).__name__,
+                )
+
+            if attempt < MAX_RETRY_ATTEMPTS:
+                log_retry(
+                    attempt,
+                    f"Temporary failure on {model_name}",
+                )
+
+        if not is_fallback:
+            logger.warning(
+                "Primary model unavailable. "
+                "Switching to fallback: %s",
+                FALLBACK_MODEL_NAME,
+            )
 
     logger.error(
         "All configured Gemini models failed."

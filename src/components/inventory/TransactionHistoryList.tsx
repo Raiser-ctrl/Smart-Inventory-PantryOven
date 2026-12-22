@@ -10,6 +10,10 @@ import {
   Package,
 } from "lucide-react";
 
+import {
+  integerFormatter as quantityFormatter,
+  getExactTooltip,
+} from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 
 import {
@@ -50,16 +54,16 @@ const typeLabels: Record<string, string> = {
 
 const typeStyles: Record<string, string> = {
   stock_in:
-    "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    "border-emerald-500/20 bg-emerald-500/10 text-emerald-700",
 
   stock_out:
-    "border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+    "border-blue-500/20 bg-blue-500/10 text-blue-700",
 
   usage:
-    "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+    "border-amber-500/20 bg-amber-500/10 text-amber-700",
 
   waste:
-    "border-red-500/20 bg-red-500/10 text-red-700 dark:text-red-400",
+    "border-red-500/20 bg-red-500/10 text-red-700",
 };
 
 const dateFormatter = new Intl.DateTimeFormat(
@@ -68,13 +72,6 @@ const dateFormatter = new Intl.DateTimeFormat(
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Asia/Jakarta",
-  }
-);
-
-const quantityFormatter = new Intl.NumberFormat(
-  "id-ID",
-  {
-    maximumFractionDigits: 6,
   }
 );
 
@@ -136,10 +133,18 @@ function QuantityDisplay({
 
   return (
     <span
+      title={
+        validQuantity
+          ? getExactTooltip(
+              Math.abs(transaction.quantity),
+              transaction.unit
+            )
+          : undefined
+      }
       className={`font-semibold tabular-nums ${
         incoming
-          ? "text-emerald-600 dark:text-emerald-400"
-          : "text-orange-600 dark:text-orange-400"
+          ? "text-emerald-600"
+          : "text-orange-600"
       }`}
     >
       {validQuantity ? (

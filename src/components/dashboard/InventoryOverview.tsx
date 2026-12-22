@@ -10,6 +10,10 @@ import {
 import Link from "next/link";
 
 import {
+  integerFormatter as formatter,
+  getExactTooltip,
+} from "@/lib/format";
+import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
@@ -30,13 +34,9 @@ type Props = {
   items: InventoryItem[];
 };
 
-const formatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
-
 const tabs: { value: Tab; label: string }[] = [
-  { value: "attention", label: "Attention" },
-  { value: "inventory", label: "Inventory" },
+  { value: "attention", label: "Perlu Perhatian" },
+  { value: "inventory", label: "Inventaris" },
 ];
 
 const SWIPE_THRESHOLD = 65;
@@ -212,7 +212,7 @@ export default function DashboardInventoryOverview({
           id={headingId}
           className="text-sm font-semibold sm:text-base"
         >
-          Inventory Overview
+          Ringkasan Inventaris
         </h2>
       </div>
 
@@ -220,7 +220,7 @@ export default function DashboardInventoryOverview({
       <div className="mt-3 px-3.5 sm:px-5">
         <div
           role="tablist"
-          aria-label="Inventory overview sections"
+          aria-label="Bagian ringkasan inventaris"
           className="inline-flex max-w-full gap-1 rounded-2xl border border-[#8FA58A]/15 bg-[#F8F6EF]/75 p-1"
         >
           {tabs.map((tab) => {
@@ -262,13 +262,12 @@ export default function DashboardInventoryOverview({
         id={panelId}
         role="tabpanel"
         aria-labelledby={`${panelId}-${activeTab}`}
-        tabIndex={0}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={() => {
           touchStart.current = null;
         }}
-        className="min-h-[120px] px-3.5 py-3 outline-none [touch-action:pan-y] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8FA58A]/55 sm:px-5"
+        className="min-h-[120px] px-3.5 py-3 outline-none [touch-action:pan-y] sm:px-5"
       >
         {(activeTab === "attention" ||
           activeTab === "inventory") && (
@@ -283,18 +282,18 @@ export default function DashboardInventoryOverview({
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
                     {safeItems.length === 0
-                      ? "No inventory items found"
+                      ? "Belum ada item inventaris"
                       : activeTab === "attention"
-                        ? "All stock levels are healthy"
-                        : "No inventory items found"}
+                        ? "Semua stok aman"
+                        : "Belum ada item inventaris"}
                   </p>
 
                   <p className="mt-1 text-xs text-[#5F705B]">
                     {safeItems.length === 0
-                      ? "Add items to start tracking inventory."
+                      ? "Tambahkan item untuk mulai mencatat stok."
                       : activeTab === "attention"
-                        ? "No items need restocking."
-                        : "There are no items to display."}
+                        ? "Tidak ada item yang perlu restock."
+                        : "Belum ada item yang bisa ditampilkan."}
                   </p>
                 </div>
               </div>
@@ -329,7 +328,13 @@ export default function DashboardInventoryOverview({
                             {item.name}
                           </p>
 
-                          <p className="mt-0.5 text-xs text-[#5F705B]">
+                          <p
+                            title={getExactTooltip(
+                              item.minimum_stock,
+                              item.unit
+                            )}
+                            className="mt-0.5 text-xs text-[#5F705B]"
+                          >
                             Min{" "}
                             {formatter.format(
                               item.minimum_stock
@@ -340,7 +345,13 @@ export default function DashboardInventoryOverview({
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold tabular-nums">
+                        <p
+                          title={getExactTooltip(
+                            item.current_stock,
+                            item.unit
+                          )}
+                          className="text-sm font-semibold tabular-nums"
+                        >
                           {formatter.format(
                             item.current_stock
                           )}{" "}
@@ -355,7 +366,7 @@ export default function DashboardInventoryOverview({
                                 : "text-[#5F705B]"
                             }`}
                           >
-                            {low ? "Low stock" : "Healthy"}
+                            {low ? "Stok rendah" : "Aman"}
                           </p>
                         )}
                       </div>
@@ -377,7 +388,7 @@ export default function DashboardInventoryOverview({
             : "/inventory?status=active"}
           className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[#536D50] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8FA58A]/55"
         >
-          View inventory
+          Lihat inventaris
 
           <ArrowUpRight
             aria-hidden="true"

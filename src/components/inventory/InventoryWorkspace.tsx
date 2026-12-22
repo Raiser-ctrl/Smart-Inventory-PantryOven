@@ -26,6 +26,10 @@ import {
   X,
 } from "lucide-react";
 
+import {
+  integerFormatter as formatter,
+  getExactTooltip,
+} from "@/lib/format";
 import { AddItemDialog } from "@/components/inventory/AddItemDialog";
 import { EditItemDialog } from "@/components/inventory/EditItemDialog";
 import StockTransactionDialog from "@/components/inventory/StockTransactionDialog";
@@ -56,6 +60,10 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import type { getInventoryItems } from "@/lib/inventory";
+import {
+  PO_INVENTORY_PREFS_COOKIE,
+  setClientCookie,
+} from "@/lib/preference-cookies";
 
 type InventoryItem = Awaited<
   ReturnType<typeof getInventoryItems>
@@ -77,6 +85,8 @@ type UserRole = "admin" | "staff";
 type Props = {
   items: InventoryItem[];
   initialStatus: InventoryStatus;
+  initialStockFilter?: StockFilter;
+  initialCategory?: CategoryFilter;
   role: UserRole;
 };
 
@@ -102,10 +112,6 @@ const TAB_ORDER: InventoryStatus[] = [
   "archived",
   "all",
 ];
-
-const formatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 2,
-});
 
 const glassCard =
   "min-w-0 overflow-hidden rounded-[26px] border border-white/55 bg-white/45 shadow-[0_10px_36px_rgba(52,59,50,0.045)] backdrop-blur-xl";
@@ -169,6 +175,8 @@ function StockStatus({
 export default function InventoryWorkspace({
   items,
   initialStatus,
+  initialStockFilter = "all",
+  initialCategory = "all",
   role,
 }: Props) {
   const router = useRouter();
@@ -181,13 +189,16 @@ export default function InventoryWorkspace({
   const [search, setSearch] = useState("");
 
   const [category, setCategory] =
-    useState<CategoryFilter>("all");
+    useState<CategoryFilter>(initialCategory);
 
   const [stockFilter, setStockFilter] =
-    useState<StockFilter>("all");
+    useState<StockFilter>(initialStockFilter);
 
   const [filtersOpen, setFiltersOpen] =
-    useState(false);
+    useState(
+      initialStockFilter !== "all" ||
+        initialCategory !== "all"
+    );
 
   const [selectionMode, setSelectionMode] =
     useState(false);
@@ -230,19 +241,23 @@ export default function InventoryWorkspace({
       );
 
       const value = params.get("status");
+      const stockParam = params.get("stock");
 
       const nextStatus: InventoryStatus =
         value === "archived" || value === "all"
           ? value
           : "active";
 
+      const nextStock: StockFilter =
+        nextStatus !== "archived" &&
+        (stockParam === "low" || stockParam === "healthy")
+          ? stockParam
+          : "all";
+
       setStatus(nextStatus);
+      setStockFilter(nextStock);
       setSelectedIds([]);
       setActionResult(null);
-
-      if (nextStatus === "archived") {
-        setStockFilter("all");
-      }
     }
 
     window.addEventListener("popstate", handlePopState);
@@ -487,6 +502,11 @@ export default function InventoryWorkspace({
 
     setStatus(next);
     resetSelectionForFilter();
+
+    setClientCookie(
+      PO_INVENTORY_PREFS_COOKIE,
+      JSON.stringify({ status: next, category })
+    );
 
     if (next === "archived") {
       setStockFilter("all");
@@ -980,8 +1000,17 @@ export default function InventoryWorkspace({
               onChange={(event) => {
                 if (interactionLocked) return;
 
-                setCategory(
-                  event.target.value as CategoryFilter
+                const nextCategory =
+                  event.target.value as CategoryFilter;
+
+                setCategory(nextCategory);
+
+                setClientCookie(
+                  PO_INVENTORY_PREFS_COOKIE,
+                  JSON.stringify({
+                    status,
+                    category: nextCategory,
+                  })
                 );
 
                 resetSelectionForFilter();
@@ -1259,12 +1288,24 @@ export default function InventoryWorkspace({
                       {categoryLabel(item.category)}
                     </TableCell>
 
-                    <TableCell className="whitespace-nowrap text-sm font-semibold tabular-nums text-[#343B32]">
+                    <TableCell
+                      title={getExactTooltip(
+                        Number(item.current_stock),
+                        item.unit
+                      )}
+                      className="whitespace-nowrap text-sm font-semibold tabular-nums text-[#343B32]"
+                    >
                       {formatter.format(Number(item.current_stock))}{" "}
                       {item.unit}
                     </TableCell>
 
-                    <TableCell className="whitespace-nowrap text-sm tabular-nums text-[#7A8775]">
+                    <TableCell
+                      title={getExactTooltip(
+                        Number(item.minimum_stock),
+                        item.unit
+                      )}
+                      className="whitespace-nowrap text-sm tabular-nums text-[#7A8775]"
+                    >
                       {formatter.format(Number(item.minimum_stock))}{" "}
                       {item.unit}
                     </TableCell>
@@ -1384,7 +1425,13 @@ export default function InventoryWorkspace({
                       {categoryLabel(item.category)}
                     </p>
 
-                    <p className="mt-1 text-[11px] text-[#7A8775]/80">
+                    <p
+                      title={getExactTooltip(
+                        Number(item.minimum_stock),
+                        item.unit
+                      )}
+                      className="mt-1 text-[11px] text-[#7A8775]/80"
+                    >
                       Min{" "}
                       {formatter.format(Number(item.minimum_stock))}{" "}
                       {item.unit}
@@ -1392,7 +1439,13 @@ export default function InventoryWorkspace({
                   </div>
 
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <span className="text-sm font-semibold tabular-nums text-[#343B32]">
+                    <span
+                      title={getExactTooltip(
+                        Number(item.current_stock),
+                        item.unit
+                      )}
+                      className="text-sm font-semibold tabular-nums text-[#343B32]"
+                    >
                       {formatter.format(Number(item.current_stock))}{" "}
                       {item.unit}
                     </span>

@@ -95,11 +95,11 @@ function getDisplayName(user: ManagedUser) {
 function StatusBadge({ status }: { status: AccountStatus }) {
   const styles: Record<AccountStatus, string> = {
     pending:
-      "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-400",
+      "border-amber-200 bg-amber-50 text-amber-800",
     active:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-400",
+      "border-emerald-200 bg-emerald-50 text-emerald-800",
     suspended:
-      "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400",
+      "border-red-200 bg-red-50 text-red-800",
   };
 
   const icons = {
@@ -273,6 +273,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
   const [pendingRoleAction, setPendingRoleAction] = useState<PendingRoleAction | null>(null);
 
   const [errorMessage, setErrorMessage] = useState("");
+  const [dialogError, setDialogError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
   // Fetch users from the existing protected API
@@ -384,6 +385,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
 
   function requestStatusChange(user: ManagedUser, status: TargetStatus) {
     setErrorMessage("");
+    setDialogError("");
     setSuccessMessage("");
     setPendingAction({ user, status });
   }
@@ -396,6 +398,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
 
     setSaving(true);
     setErrorMessage("");
+    setDialogError("");
     setSuccessMessage("");
 
     try {
@@ -436,7 +439,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
         result.message || "Status akun berhasil diperbarui."
       );
     } catch (error) {
-      setErrorMessage(
+      setDialogError(
         error instanceof Error
           ? error.message
           : "Gagal memperbarui status akun."
@@ -452,6 +455,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
     if (user.role === "admin" && counts.activeAdmins <= 1) return;
 
     setErrorMessage("");
+    setDialogError("");
     setSuccessMessage("");
     setPendingRoleAction({ user, role });
   }
@@ -472,6 +476,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
 
     setSaving(true);
     setErrorMessage("");
+    setDialogError("");
     setSuccessMessage("");
 
     try {
@@ -505,7 +510,7 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
       setPendingRoleAction(null);
       setSuccessMessage(result.message || "Role pengguna berhasil diperbarui.");
     } catch (error) {
-      setErrorMessage(
+      setDialogError(
         error instanceof Error ? error.message : "Gagal memperbarui role pengguna."
       );
     } finally {
@@ -671,8 +676,8 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
                         {getDisplayName(user)}
                       </p>
 
-                      <p className="mt-1 truncate font-mono text-[11px] text-[#5F705B]">
-                        {user.id}
+                      <p className="mt-0.5 text-xs capitalize text-[#5F705B]">
+                        {user.role}
                       </p>
                     </div>
 
@@ -751,11 +756,8 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
                           <UserAvatar user={user} />
 
                           <div className="min-w-0">
-                            <p className="max-w-48 truncate font-semibold">
+                            <p className="max-w-56 truncate font-semibold">
                               {getDisplayName(user)}
-                            </p>
-                            <p className="mt-1 max-w-40 truncate font-mono text-[11px] text-[#5F705B]">
-                              {user.id}
                             </p>
                           </div>
                         </div>
@@ -806,7 +808,10 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
       <Dialog
         open={pendingAction !== null}
         onOpenChange={(open) => {
-          if (!open && !saving) setPendingAction(null);
+          if (!open && !saving) {
+            setPendingAction(null);
+            setDialogError("");
+          }
         }}
       >
         <DialogContent
@@ -845,20 +850,34 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
               </DialogHeader>
 
               <div className="min-w-0 rounded-xl bg-[#F8F6EF] p-3">
-                <p className="truncate text-sm font-semibold">
+                <p className="truncate text-sm font-semibold text-[#343B32]">
                   {getDisplayName(pendingAction.user)}
                 </p>
-                <p className="mt-1 break-all font-mono text-xs text-[#5F705B]">
-                  {pendingAction.user.id}
+                <p className="mt-1 text-xs capitalize text-[#5F705B]">
+                  {pendingAction.user.role} · Status saat ini:{" "}
+                  {pendingAction.user.status}
                 </p>
               </div>
+
+              {dialogError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                >
+                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0">{dialogError}</span>
+                </div>
+              )}
 
               <DialogFooter className="mt-2 flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={saving}
-                  onClick={() => setPendingAction(null)}
+                  onClick={() => {
+                    setPendingAction(null);
+                    setDialogError("");
+                  }}
                   className="min-h-11 w-full sm:w-auto rounded-xl border-[#8FA58A]/25 bg-white/70 text-[#536D50] hover:bg-white hover:text-[#343B32] focus-visible:ring-[#8FA58A]/45"
                 >
                   Batal
@@ -895,7 +914,10 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
       <Dialog
         open={pendingRoleAction !== null}
         onOpenChange={(open) => {
-          if (!open && !saving) setPendingRoleAction(null);
+          if (!open && !saving) {
+            setPendingRoleAction(null);
+            setDialogError("");
+          }
         }}
       >
         <DialogContent
@@ -927,23 +949,33 @@ export function UserManagementTable({ currentUserId }: UserManagementTableProps)
               </DialogHeader>
 
               <div className="min-w-0 rounded-xl bg-[#F8F6EF] p-3">
-                <p className="truncate text-sm font-semibold">
+                <p className="truncate text-sm font-semibold text-[#343B32]">
                   {getDisplayName(pendingRoleAction.user)}
                 </p>
-                <p className="mt-1 break-all font-mono text-xs text-[#5F705B]">
-                  {pendingRoleAction.user.id}
-                </p>
-                <p className="mt-2 text-xs font-medium capitalize">
+                <p className="mt-1 text-xs font-medium capitalize text-[#5F705B]">
                   {pendingRoleAction.user.role} → {pendingRoleAction.role}
                 </p>
               </div>
+
+              {dialogError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                >
+                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0">{dialogError}</span>
+                </div>
+              )}
 
               <DialogFooter className="mt-2 flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={saving}
-                  onClick={() => setPendingRoleAction(null)}
+                  onClick={() => {
+                    setPendingRoleAction(null);
+                    setDialogError("");
+                  }}
                   className="min-h-11 w-full sm:w-auto rounded-xl border-[#8FA58A]/25 bg-white/70 text-[#536D50] hover:bg-white hover:text-[#343B32] focus-visible:ring-[#8FA58A]/45"
                 >
                   Batal

@@ -11,41 +11,31 @@ export default async function SettingsPage() {
   await requireApprovedUser();
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 text-[#343B32] sm:space-y-6">
       {/* Page heading */}
-      <header className="mb-5 sm:mb-6">
-        <p className="mb-2 text-sm font-medium text-[#617451]">
-          Account
-        </p>
-
+      <header>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Settings
         </h1>
 
-        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-          Kelola keamanan dan pengaturan akun PantryOven kamu.
+        <p className="mt-1.5 max-w-xl text-sm leading-6 text-[#5F705B]">
+          Kelola keamanan akun dan pembaruan password PantryOven kamu.
         </p>
       </header>
 
       {/* Account security */}
-      <section className="w-full max-w-2xl overflow-hidden rounded-2xl border bg-card">
-        <div className="flex items-start gap-3 border-b px-4 py-5 sm:gap-4 sm:px-6 sm:py-6">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#edf2e9] text-[#617451] dark:bg-[#293729] dark:text-[#b7cba9]">
+      <section className="w-full max-w-2xl overflow-hidden rounded-[26px] border border-white/65 bg-white/55 shadow-[0_10px_36px_rgba(52,59,50,0.06)] backdrop-blur-xl">
+        <div className="flex items-center gap-3.5 border-b border-[#8FA58A]/15 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf2e9] text-[#536D50]">
             <LockKeyhole
               aria-hidden="true"
               className="size-5"
             />
           </div>
 
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold tracking-tight sm:text-lg">
-              Account Security
-            </h2>
-
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              Perbarui password untuk menjaga keamanan akun kamu.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold tracking-tight sm:text-lg">
+            Ubah Password
+          </h2>
         </div>
 
         {/* Password management */}

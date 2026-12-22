@@ -1,11 +1,4 @@
 // Keep this layout aligned with the dashboard page to reduce layout shifts.
-const tones = [
-  "bg-[#edf1e8]/70 border-[#8fa58a]/20",
-  "bg-[#f5eae0]/65 border-[#c99165]/20",
-  "bg-[#f3ecdf]/70 border-[#c9b38c]/20",
-  "bg-[#faf1d9]/65 border-[#d4ac72]/20",
-];
-
 function Placeholder({ className = "" }: { className?: string }) {
   return (
     <div
@@ -52,20 +45,47 @@ export default function DashboardLoading() {
           </div>
         </div>
 
-        {/* Statistics: two columns on mobile, four on desktop */}
-        <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-          {tones.map((tone) => (
+        {/* Summary statistics: 2 columns matching DashboardPage */}
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {[0, 1].map((card) => (
             <div
-              key={tone}
-              className={`flex min-w-0 flex-col justify-between gap-4 rounded-[22px] border p-4 shadow-[0_8px_28px_rgba(52,59,50,0.035)] sm:p-5 ${tone}`}
+              key={card}
+              className="flex min-w-0 flex-col gap-3 rounded-[22px] border border-white/60 bg-white/55 p-4 shadow-[0_8px_28px_rgba(52,59,50,0.035)] sm:p-5"
             >
-              <div className="flex items-start justify-between gap-2">
-                <Placeholder className="mt-1 h-4 w-24 max-w-[65%]" />
-                <Placeholder className="size-9 shrink-0 rounded-xl" />
+              <div className="flex items-center gap-2">
+                <Placeholder className="size-4 shrink-0 rounded-md" />
+                <Placeholder className="h-4 w-28" />
               </div>
-              <Placeholder className="h-8 w-14 sm:h-9" />
+              <Placeholder className="h-7 w-20" />
+              <Placeholder className="h-4 w-48 max-w-full" />
             </div>
           ))}
+        </div>
+
+        {/* Recipe collection & upcoming production orders */}
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] 2xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          <div className={panel}>
+            <div className="flex items-center justify-between gap-3">
+              <Placeholder className="h-5 w-36" />
+              <Placeholder className="size-9 shrink-0 rounded-xl" />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {[0, 1].map((index) => (
+                <Placeholder key={index} className="h-28 w-full rounded-2xl" />
+              ))}
+            </div>
+          </div>
+          <div className={panel}>
+            <div className="flex items-center justify-between gap-3">
+              <Placeholder className="h-5 w-48" />
+              <Placeholder className="size-9 shrink-0 rounded-xl" />
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {[0, 1].map((index) => (
+                <Placeholder key={index} className="h-28 w-full rounded-2xl" />
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Operations overview */}

@@ -6,8 +6,11 @@ import { usePathname } from "next/navigation";
 
 import {
   ArrowLeftRight,
+  ChefHat,
   LayoutDashboard,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -43,6 +46,11 @@ const navigationItems: NavigationItem[] = [
     href: "/transactions",
     icon: ArrowLeftRight,
   },
+  {
+    title: "Recipes",
+    href: "/recipes",
+    icon: ChefHat,
+  },
 ];
 
 const adminNavigationItems: NavigationItem[] = [
@@ -65,6 +73,7 @@ function isActivePath(
 
 export function AppSidebar({
   collapsed,
+  onToggle,
   onNavigate,
   role = "staff",
 }: AppSidebarProps) {
@@ -181,6 +190,41 @@ export function AppSidebar({
           );
         })}
       </nav>
+
+      {/* Desktop pin/collapse toggle */}
+      <div className="border-t border-[#8fa58a]/15 p-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={collapsed ? "Sematkan sidebar tetap terbuka" : "Ciutkan sidebar"}
+          aria-pressed={!collapsed}
+          title={collapsed ? "Sematkan sidebar" : "Ciutkan sidebar"}
+          className={[
+            "flex min-h-10 w-full items-center gap-3 rounded-2xl px-2.5",
+            "text-xs font-medium text-[#536d50] transition-colors",
+            "hover:bg-[#8fa58a]/10 hover:text-[#343b32]",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#536d50]",
+          ].join(" ")}
+        >
+          {collapsed ? (
+            <PanelLeftOpen aria-hidden="true" className="size-4 shrink-0 text-[#8fa58a]" />
+          ) : (
+            <PanelLeftClose aria-hidden="true" className="size-4 shrink-0 text-[#536d50]" />
+          )}
+
+          <span
+            className={[
+              "min-w-0 flex-1 truncate whitespace-nowrap text-left",
+              "transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+              collapsed
+                ? "-translate-x-1.5 opacity-0 group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:translate-x-0 group-focus-within/sidebar:opacity-100"
+                : "translate-x-0 opacity-100",
+            ].join(" ")}
+          >
+            {collapsed ? "Sematkan sidebar" : "Ciutkan sidebar"}
+          </span>
+        </button>
+      </div>
     </div>
   );
 }

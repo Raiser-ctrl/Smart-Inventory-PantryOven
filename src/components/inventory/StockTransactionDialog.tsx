@@ -20,6 +20,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 
+import { integerFormatter as stockFormatter } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
 import {
@@ -87,10 +88,6 @@ const VALID_TRANSACTION_TYPES: TransactionType[] = [
   "usage",
   "waste",
 ];
-
-const stockFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 6,
-});
 
 const inputClassName = [
   "h-11 rounded-xl",

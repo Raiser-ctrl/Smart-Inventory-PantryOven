@@ -2,6 +2,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyApiStaff } from "@/lib/api-auth";
+import {
+  CACHE_TAGS,
+  invalidateTags,
+  jsonWithETag,
+} from "@/lib/cache-tags";
+import { getInventoryItems } from "@/lib/inventory";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -314,7 +320,7 @@ function isCreateItemRpcResponse(
 }
 
 // GET active inventory for Admin and Staff
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const auth = await verifyApiStaff();
 
@@ -322,47 +328,21 @@ export async function GET() {
       return jsonError(auth.message, auth.status);
     }
 
-    const { data, error } = await supabaseAdmin
-      .from("inventory_current_stock")
-      .select(
-        `
-          id,
-          name,
-          category,
-          unit,
-          initial_stock,
-          minimum_stock,
-          current_stock,
-          archived_at
-        `
-      )
-      .is("archived_at", null)
-      .order("name", {
-        ascending: true,
-      });
+    const items = await getInventoryItems();
+    const activeItems = items.filter((item) => item.archived_at === null);
 
-    if (error) {
-      console.error("GET inventory error:", {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-      });
-
-      return jsonError(
-        "Gagal mengambil data inventory.",
-        500
-      );
-    }
-
-    return NextResponse.json(
+    return jsonWithETag(
+      request,
       {
         success: true,
         message: "Data inventory berhasil diambil.",
-        data: data ?? [],
+        data: activeItems,
       },
+      "private, no-cache",
       {
-        status: 200,
-        headers: noStoreHeaders,
+        headers: {
+          "X-Content-Type-Options": "nosniff",
+        },
       }
     );
   } catch (error) {
@@ -483,6 +463,13 @@ export async function POST(request: NextRequest) {
       return jsonError(
         "Respons database tidak valid.",
         500
+      );
+    }
+
+    if (!data.replayed) {
+      invalidateTags(
+        CACHE_TAGS.inventoryItems,
+        CACHE_TAGS.inventoryAnalytics
       );
     }
 
